@@ -141,7 +141,7 @@ int main(int argc, char *argv[])
         return app.exec();
     }
 
-    NtfyStream *stream = new NtfyStream(&nam, &app);
+    NtfyStream *stream = new NtfyStream(&app);
     stream->setServer(server);
     stream->setTopics(topics);
     stream->setSince(parser.value(sinceOption));

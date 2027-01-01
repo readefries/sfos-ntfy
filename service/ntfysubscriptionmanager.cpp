@@ -364,7 +364,7 @@ void NtfySubscriptionManager::syncServer(qint64 serverId)
     if (!serverConfig(server, &config))
         return;
 
-    NtfyStream *stream = new NtfyStream(m_nam, this);
+    NtfyStream *stream = new NtfyStream(this);
     stream->setServer(config);
     stream->setTopics(topics);
     // Resume by time rather than message id: ids from expired messages are unknown to the server.

@@ -8,6 +8,7 @@
 
 #include "fakentfyserver.h"
 
+#include <QHostInfo>
 #include <QNetworkAccessManager>
 #include <QNetworkRequest>
 #include <QSignalSpy>
@@ -42,6 +43,7 @@ private slots:
     void streamReassemblesLinesAndResumes();
     void streamStopsOnAccessDenied();
     void streamKeepaliveTimeoutReconnects();
+    void streamSwitchesAddressFamily();
     void streamRefusesRedirects();
     void pollRefusesRedirects();
     void pollCollectsMessages();
@@ -371,8 +373,7 @@ void TestNtfy::streamReassemblesLinesAndResumes()
     second.closeAfter = false;
     fake.responses << first << second;
 
-    QNetworkAccessManager nam;
-    NtfyStream stream(&nam);
+    NtfyStream stream;
     NtfyServerConfig server;
     server.baseUrl = fake.url();
     server.token = QStringLiteral("tk_test");
@@ -410,8 +411,7 @@ void TestNtfy::streamStopsOnAccessDenied()
     denied.chunks << R"({"code":40101,"http":401,"error":"unauthorized"})" "\n";
     fake.responses << denied;
 
-    QNetworkAccessManager nam;
-    NtfyStream stream(&nam);
+    NtfyStream stream;
     NtfyServerConfig server;
     server.baseUrl = fake.url();
     stream.setServer(server);
@@ -441,8 +441,7 @@ void TestNtfy::streamKeepaliveTimeoutReconnects()
     silent.closeAfter = false;
     fake.responses << silent << silent;
 
-    QNetworkAccessManager nam;
-    NtfyStream stream(&nam);
+    NtfyStream stream;
     NtfyServerConfig server;
     server.baseUrl = fake.url();
     stream.setServer(server);
@@ -461,6 +460,38 @@ void TestNtfy::streamKeepaliveTimeoutReconnects()
     stream.stop();
 }
 
+// A phone moving from a network with IPv6 to one without it.
+void TestNtfy::streamSwitchesAddressFamily()
+{
+    const QList<QHostAddress> localhost = QHostInfo::fromName(QStringLiteral("localhost")).addresses();
+    FakeNtfyServer ipv6;
+    if (!localhost.contains(QHostAddress::LocalHostIPv6) || !localhost.contains(QHostAddress::LocalHost)
+            || !ipv6.listen(QHostAddress::LocalHostIPv6))
+        QSKIP("localhost doesn't have both an IPv4 and an IPv6 address");
+    FakeNtfyServer::Response open;
+    open.chunks << R"({"id":"o1","time":1,"event":"open","topic":"t"})" "\n";
+    open.closeAfter = false;
+    ipv6.responses << open;
+
+    NtfyStream stream;
+    NtfyServerConfig server;
+    server.baseUrl = QUrl(QStringLiteral("http://localhost:%1").arg(ipv6.serverPort()));
+    stream.setServer(server);
+    stream.setTopics(QStringList{QStringLiteral("t")});
+    stream.start();
+    QTRY_COMPARE(stream.state(), NtfyStream::Connected);
+
+    FakeNtfyServer ipv4;
+    QVERIFY(ipv4.listen(QHostAddress::LocalHost, ipv6.serverPort()));
+    ipv4.responses << open;
+    ipv6.close();
+    stream.reconnectNow();
+
+    QTRY_COMPARE_WITH_TIMEOUT(stream.state(), NtfyStream::Connected, 5000);
+    QCOMPARE(ipv6.requestLines.size(), 1);
+    QCOMPARE(ipv4.requestLines.size(), 1);
+}
+
 void TestNtfy::streamRefusesRedirects()
 {
     FakeNtfyServer elsewhere;
@@ -472,8 +503,7 @@ void TestNtfy::streamRefusesRedirects()
     redirect.headers = "Location: " + elsewhere.url().toEncoded() + "/t/json\r\n";
     fake.responses << redirect;
 
-    QNetworkAccessManager nam;
-    NtfyStream stream(&nam);
+    NtfyStream stream;
     NtfyServerConfig server;
     server.baseUrl = fake.url();
     server.token = QStringLiteral("tk_secret");

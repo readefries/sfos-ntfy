@@ -18,9 +18,8 @@ bool isSuccess(int status)
 }
 } // namespace
 
-NtfyStream::NtfyStream(QNetworkAccessManager *nam, QObject *parent)
+NtfyStream::NtfyStream(QObject *parent)
     : QObject(parent)
-    , m_nam(nam)
     , m_reconnectDelay(InitialReconnectDelay)
     , m_maxReconnectDelay(DefaultMaxReconnectDelay)
 {
@@ -104,6 +103,14 @@ void NtfyStream::connectStream()
     }
 
     teardownReply();
+    // QNetworkAccessManager remembers per server whether IPv4 or IPv6 worked, for as long as we
+    // keep reconnecting. After a switch to a network without that one it only ever gets "Network
+    // unreachable", so start afresh when the last attempt got no data at all.
+    if (!m_nam || m_lastDataMsecs == 0) {
+        if (m_nam)
+            m_nam->deleteLater();
+        m_nam = new QNetworkAccessManager(this);
+    }
     m_buffer.clear();
     m_lastDataMsecs = 0;
 

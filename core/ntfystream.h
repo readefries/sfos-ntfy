@@ -28,7 +28,7 @@ public:
     };
     Q_ENUM(State)
 
-    explicit NtfyStream(QNetworkAccessManager *nam, QObject *parent = nullptr);
+    explicit NtfyStream(QObject *parent = nullptr);
     ~NtfyStream() override;
 
     void setServer(const NtfyServerConfig &server);
@@ -78,7 +78,8 @@ private:
     void teardownReply();
     void setState(State state);
 
-    QNetworkAccessManager *m_nam;
+    // Not shared: connectStream() replaces it after a failed attempt.
+    QPointer<QNetworkAccessManager> m_nam;
     QPointer<QNetworkReply> m_reply;
     NtfyServerConfig m_server;
     QStringList m_topics;
